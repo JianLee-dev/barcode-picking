@@ -4,7 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>바코드 피킹 대조 (웹용)</title>
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#111827" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <script src="./html5-qrcode.min.js"></script>
   <style>
     :root {
       --bg: #f3f4f6;
@@ -764,7 +767,7 @@
         return;
       }
       if (typeof Html5Qrcode === "undefined") {
-        showFeedback("바코드 스캔 라이브러리를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.", true);
+        showFeedback("바코드 스캔 라이브러리를 불러오지 못했어요. 페이지를 새로고침해 주세요.", true);
         return;
       }
       const box = document.getElementById("cameraReader");
@@ -999,6 +1002,14 @@
 
     loadState();
     render();
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(err => {
+          console.warn("서비스 워커 등록 실패:", err);
+        });
+      });
+    }
   </script>
 </body>
 </html>
