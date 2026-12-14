@@ -259,7 +259,7 @@
 
     .split-wrap {
       display: grid;
-      grid-template-rows: minmax(180px, 1fr) minmax(220px, 1.25fr);
+      grid-template-rows: minmax(120px, 1fr) minmax(160px, 1.3fr) minmax(120px, 1fr);
       gap: 10px;
       flex: 1;
     }
@@ -279,6 +279,10 @@
       border-color: var(--warn-border);
     }
 
+    .pane.is-complete {
+      border-color: rgba(4, 120, 87, 0.4);
+    }
+
     .pane-head {
       padding: 10px 14px;
       border-bottom: 1px solid var(--line);
@@ -292,6 +296,11 @@
     .pane.is-anomaly .pane-head {
       background: var(--warn-bg);
       color: var(--warn);
+    }
+
+    .pane.is-complete .pane-head {
+      background: var(--ok-bg);
+      color: var(--ok);
     }
 
     .pane-title {
@@ -331,6 +340,11 @@
     .item-row.is-warn-row {
       border-color: var(--warn-border);
       background: var(--warn-bg);
+    }
+
+    .item-row.is-done-row {
+      border-color: rgba(4, 120, 87, 0.25);
+      background: var(--ok-bg);
     }
 
     .item-main {
@@ -469,6 +483,14 @@
         </div>
         <div class="pane-list" id="expectedList"></div>
       </section>
+
+      <section class="pane is-complete">
+        <div class="pane-head">
+          <span class="pane-title">✅ 정상 출고 완료 목록</span>
+          <span class="pane-badge mono" id="completedCount">0건</span>
+        </div>
+        <div class="pane-list" id="completedList"></div>
+      </section>
     </main>
   </div>
 
@@ -601,9 +623,10 @@
       if (expectedItems.length === 0) {
         expEl.innerHTML = `<div class="empty-box">상단 '목록 업로드'에서 출고 예정 목록을 불러와 주세요.</div>`;
       } else if (remainingList.length === 0) {
-        expEl.innerHTML = `<div class="empty-box" style="color: var(--ok); font-weight: 700;">✅ 모든 예정 품목 피킹이 완료되었어요!</div>`;
+        expEl.innerHTML = `<div class="empty-box" style="color: var(--ok); font-weight: 700;">남은 예정 품목이 없어요 (모두 출고 완료).</div>`;
       } else {
         for (const item of remainingList) {
+          const baseTotal = Number.isFinite(item.total) ? item.total : item.remaining;
           const row = document.createElement("div");
           row.className = "item-row";
           row.innerHTML = `
@@ -611,9 +634,37 @@
               <div class="item-name">${escapeHtml(item.name)}</div>
               <div class="item-sub mono">${escapeHtml(item.barcode)}</div>
             </div>
-            <div class="item-qty mono">${item.remaining}박스 남음</div>
+            <div class="item-qty mono"><span style="color: var(--ink-muted); font-weight: 500;">(기준 ${baseTotal}박스)</span> ${item.remaining}박스 남음</div>
           `;
           expEl.appendChild(row);
+        }
+      }
+
+      // Bottom: Completed (남은 박스 0, 단 초과 스캔된 품목은 제외)
+      const compEl = document.getElementById("completedList");
+      compEl.innerHTML = "";
+      const overBarcodeSet = new Set(
+        anomalyItems.filter(it => it.reason === "초과 피킹분").map(it => it.barcode)
+      );
+      const completedList = expectedItems.filter(it => it.remaining === 0 && !overBarcodeSet.has(it.barcode));
+      const totalCompletedBoxes = completedList.reduce((s, it) => s + (Number.isFinite(it.total) ? it.total : 0), 0);
+      document.getElementById("completedCount").textContent = `${completedList.length}건 · ${totalCompletedBoxes}박스`;
+
+      if (completedList.length === 0) {
+        compEl.innerHTML = `<div class="empty-box">완료된 품목이 여기에 표시돼요.</div>`;
+      } else {
+        for (const item of completedList) {
+          const baseTotal = Number.isFinite(item.total) ? item.total : 0;
+          const row = document.createElement("div");
+          row.className = "item-row is-done-row";
+          row.innerHTML = `
+            <div class="item-main">
+              <div class="item-name">${escapeHtml(item.name)} / ${baseTotal}박스 출고 완료</div>
+              <div class="item-sub mono">${escapeHtml(item.barcode)}</div>
+            </div>
+            <div class="item-qty mono" style="color: var(--ok);">완료</div>
+          `;
+          compEl.appendChild(row);
         }
       }
     }
