@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>바코드 피킹 대조 (웹용)</title>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #f3f4f6;
+      --surface: #ffffff;
+      --surface-muted: #e5e7eb;
+      --ink: #111827;
+      --ink-muted: #6b7280;
+      --line: #d1d5db;
+      --ok: #047857;
+      --ok-bg: #d1fae5;
+      --warn: #b91c1c;
+      --warn-bg: #fee2e2;
+      --warn-border: #ef4444;
+      --accent: #111827;
+      --accent-ink: #ffffff;
+      --shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111315;
+        --surface: #1b1e22;
+        --surface-muted: #262a30;
+        --ink: #f3f4f6;
+        --ink-muted: #9ca3af;
+        --line: #2e333b;
+        --ok: #34d399;
+        --ok-bg: rgba(52, 211, 153, 0.14);
+        --warn: #f87171;
+        --warn-bg: rgba(248, 113, 113, 0.16);
+        --warn-border: #ef4444;
+        --accent: #f3f4f6;
+        --accent-ink: #111315;
+        --shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Segoe UI", sans-serif;
+      word-break: keep-all;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .app-shell {
+      max-width: 900px;
+      margin: 0 auto;
+      min-height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: 12px 12px calc(20px + env(safe-area-inset-bottom));
+      gap: 10px;
+    }
+
+    .utility-bar {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .top-bar {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .scanner-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ok);
+      background: var(--ok-bg);
+      padding: 5px 10px;
+      border-radius: 999px;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: pulse 1.6s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    .btn {
+      border: 1px solid var(--line);
+      background: var(--surface-muted);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 7px 11px;
+      border-radius: 10px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+    }
+
+    .btn-danger {
+      background: var(--warn-bg);
+      color: var(--warn);
+      border-color: var(--warn-border);
+    }
+
+    .camera-big-btn {
+      width: 100%;
+      padding: 13px 16px;
+      border-radius: 12px;
+      border: none;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .camera-big-btn.is-active {
+      background: var(--warn-bg);
+      color: var(--warn);
+      border: 1px solid var(--warn-border);
+    }
+
+    .camera-box {
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      background: #000;
+    }
+
+    .camera-box.hidden {
+      display: none;
+    }
+
+    .scan-input-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .scan-input-row input {
+      flex: 1;
+      min-width: 0;
+      padding: 9px 12px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--ink);
+      font-size: 14px;
+    }
+
+    .feedback-banner {
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      display: none;
+    }
+
+    .feedback-banner.is-ok {
+      display: block;
+      background: var(--ok-bg);
+      color: var(--ok);
+    }
+
+    .feedback-banner.is-warn {
+      display: block;
+      background: var(--warn-bg);
+      color: var(--warn);
+    }
+
+    .upload-panel {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .upload-panel.hidden { display: none; }
+
+    .panel-title {
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .help-text {
+      font-size: 12px;
+      color: var(--ink-muted);
+      line-height: 1.45;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 110px;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: ui-monospace, monospace;
+      font-size: 12px;
+      resize: vertical;
+    }
+
+    .split-wrap {
+      display: grid;
+      grid-template-rows: minmax(180px, 1fr) minmax(220px, 1.25fr);
+      gap: 10px;
+      flex: 1;
+    }
+
+    .pane {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+      min-height: 0;
+    }
+
+    .pane.is-anomaly {
+      border-color: var(--warn-border);
+    }
+
+    .pane-head {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--surface-muted);
+    }
+
+    .pane.is-anomaly .pane-head {
+      background: var(--warn-bg);
+      color: var(--warn);
+    }
+
+    .pane-title {
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .pane-badge {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--surface);
+      color: var(--ink);
+    }
+
+    .pane-list {
+      overflow-y: auto;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+    }
+
+    .item-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 11px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--bg);
+    }
+
+    .item-row.is-warn-row {
+      border-color: var(--warn-border);
+      background: var(--warn-bg);
+    }
+
+    .item-main {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .item-name {
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .item-sub {
+      font-size: 11px;
+      color: var(--ink-muted);
+      margin-top: 2px;
+    }
+
+    .item-qty {
+      font-size: 14px;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .empty-box {
+      text-align: center;
+      padding: 28px 12px;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    .confirm-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 50;
+    }
+
+    .confirm-backdrop.hidden { display: none; }
+
+    .confirm-box {
+      width: 100%;
+      max-width: 320px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 18px 16px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.2);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .confirm-msg {
+      font-size: 15px;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    .confirm-sub {
+      font-size: 12px;
+      color: var(--ink-muted);
+      text-align: center;
+      margin-top: -8px;
+    }
+
+    .confirm-btns {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .confirm-btns .btn {
+      padding: 10px 12px;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div class="utility-bar">
+      <button type="button" class="btn btn-primary" id="toggleUploadBtn">📋 목록 업로드</button>
+      <button type="button" class="btn" id="resetBtn">초기화</button>
+    </div>
+
+    <section class="upload-panel hidden" id="uploadPanel">
+      <div class="panel-title">출고 예정 목록 불러오기</div>
+      <div class="help-text">
+        형식: <span class="mono">바코드번호, 상품명, 예정박스수</span> (엑셀 .xlsx / .csv / 붙여넣기 모두 가능)<br />
+        예) <span class="mono">8801234567890, 생수 2L 6입, 5</span>
+      </div>
+      <div>
+        <input type="file" id="csvFileInput" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain" />
+      </div>
+      <textarea id="pasteArea" placeholder="여기에 CSV/엑셀 데이터를 붙여넣으세요&#10;8801000000011, 콜라 500ml, 3&#10;8801000000028, 사이다 500ml, 2"></textarea>
+      <div class="top-row" style="justify-content: flex-end;">
+        <button type="button" class="btn" id="cancelUploadBtn">닫기</button>
+        <button type="button" class="btn btn-primary" id="applyUploadBtn">목록 적용하기</button>
+      </div>
+    </section>
+
+    <header class="top-bar">
+      <div class="top-row">
+        <span class="scanner-status"><span class="dot"></span>스캐너 대기 중 (바코드 + Enter)</span>
+      </div>
+
+      <button type="button" class="camera-big-btn" id="cameraToggleBtn">📷 카메라로 스캔</button>
+      <div id="cameraReader" class="camera-box hidden"></div>
+
+      <div class="scan-input-row">
+        <input id="manualBarcodeInput" type="text" inputmode="text" placeholder="바코드 번호 직접 입력 후 Enter" autocomplete="off" />
+        <button type="button" class="btn btn-primary" id="manualScanBtn">스캔</button>
+      </div>
+
+      <div class="feedback-banner" id="feedbackBanner"></div>
+    </header>
+
+    <main class="split-wrap">
+      <section class="pane is-anomaly">
+        <div class="pane-head">
+          <span class="pane-title">🚨 비정상 / 초과 스캔 목록</span>
+          <span class="pane-badge mono" id="anomalyCount">0건</span>
+        </div>
+        <div class="pane-list" id="anomalyList"></div>
+      </section>
+
+      <section class="pane">
+        <div class="pane-head">
+          <span class="pane-title">📦 남은 출고 예정 목록</span>
+          <span class="pane-badge mono" id="expectedCount">0건 · 0박스</span>
+        </div>
+        <div class="pane-list" id="expectedList"></div>
+      </section>
+    </main>
+  </div>
+
+  <div class="confirm-backdrop hidden" id="resetConfirmModal">
+    <div class="confirm-box">
+      <div class="confirm-msg">초기화하시겠습니까?</div>
+      <div class="confirm-sub">스캔 내역과 불러온 목록이 모두 지워져요.</div>
+      <div class="confirm-btns">
+        <button type="button" class="btn" id="cancelResetBtn">취소</button>
+        <button type="button" class="btn btn-danger" id="confirmResetBtn">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const KEY_EXPECTED = "picking_expected_list";
+    const KEY_ANOMALIES = "picking_anomaly_list";
+
+    let expectedItems = [];
+    let anomalyItems = [];
+    let globalBuffer = "";
+    let lastKeyTime = 0;
+
+    let html5QrScanner = null;
+    let isCameraOn = false;
+    let lastScannedCode = "";
+    let lastScannedAt = 0;
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function loadState() {
+      try {
+        const expRaw = localStorage.getItem(KEY_EXPECTED);
+        if (expRaw) expectedItems = JSON.parse(expRaw) || [];
+      } catch { expectedItems = []; }
+      try {
+        const anoRaw = localStorage.getItem(KEY_ANOMALIES);
+        if (anoRaw) anomalyItems = JSON.parse(anoRaw) || [];
+      } catch { anomalyItems = []; }
+    }
+
+    function saveExpected() {
+      localStorage.setItem(KEY_EXPECTED, JSON.stringify(expectedItems));
+    }
+
+    function saveAnomalies() {
+      localStorage.setItem(KEY_ANOMALIES, JSON.stringify(anomalyItems));
+    }
+
+    function playBeep(type) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      try {
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        if (type === "ok") {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(1400, now);
+          gain.gain.setValueAtTime(0.22, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.12);
+        } else {
+          [0, 0.18].forEach(offset => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = "sawtooth";
+            osc.frequency.setValueAtTime(520, now + offset);
+            osc.frequency.setValueAtTime(380, now + offset + 0.08);
+            gain.gain.setValueAtTime(0.28, now + offset);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.15);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now + offset);
+            osc.stop(now + offset + 0.16);
+          });
+        }
+        setTimeout(() => ctx.close?.(), 500);
+      } catch {}
+    }
+
+    function vibrate(pattern) {
+      if (navigator.vibrate) navigator.vibrate(pattern);
+    }
+
+    function showFeedback(msg, isWarn) {
+      const el = document.getElementById("feedbackBanner");
+      el.textContent = msg;
+      el.className = "feedback-banner " + (isWarn ? "is-warn" : "is-ok");
+    }
+
+    function render() {
+      const anoEl = document.getElementById("anomalyList");
+      anoEl.innerHTML = "";
+      document.getElementById("anomalyCount").textContent = `${anomalyItems.length}건`;
+
+      if (anomalyItems.length === 0) {
+        anoEl.innerHTML = `<div class="empty-box">비정상이나 초과 스캔된 항목이 없어요.</div>`;
+      } else {
+        for (const item of anomalyItems) {
+          const row = document.createElement("div");
+          row.className = "item-row is-warn-row";
+          row.innerHTML = `
+            <div class="item-main">
+              <div class="item-name">${escapeHtml(item.name)} / ${item.count}박스 / ${escapeHtml(item.reason)}</div>
+              <div class="item-sub mono">${escapeHtml(item.barcode)}</div>
+            </div>
+            <div class="item-qty mono" style="color: var(--warn);">+${item.count}</div>
+          `;
+          anoEl.appendChild(row);
+        }
+      }
+
+      const expEl = document.getElementById("expectedList");
+      expEl.innerHTML = "";
+      const remainingList = expectedItems.filter(it => it.remaining > 0);
+      const totalBoxes = remainingList.reduce((s, it) => s + it.remaining, 0);
+      document.getElementById("expectedCount").textContent = `${remainingList.length}건 · ${totalBoxes}박스`;
+
+      if (expectedItems.length === 0) {
+        expEl.innerHTML = `<div class="empty-box">상단 '목록 업로드'에서 출고 예정 목록을 불러와 주세요.</div>`;
+      } else if (remainingList.length === 0) {
+        expEl.innerHTML = `<div class="empty-box" style="color: var(--ok); font-weight: 700;">✅ 모든 예정 품목 피킹이 완료되었어요!</div>`;
+      } else {
+        for (const item of remainingList) {
+          const row = document.createElement("div");
+          row.className = "item-row";
+          row.innerHTML = `
+            <div class="item-main">
+              <div class="item-name">${escapeHtml(item.name)}</div>
+              <div class="item-sub mono">${escapeHtml(item.barcode)}</div>
+            </div>
+            <div class="item-qty mono">${item.remaining}박스 남음</div>
+          `;
+          expEl.appendChild(row);
+        }
+      }
+    }
+
+    function processScan(rawCode) {
+      const code = String(rawCode || "").trim();
+      if (!code) return;
+
+      const expected = expectedItems.find(it => it.barcode === code);
+
+      if (expected) {
+        if (expected.remaining > 0) {
+          expected.remaining -= 1;
+          saveExpected();
+          playBeep("ok");
+          vibrate(40);
+          showFeedback(`✅ ${expected.name} (남은 수량: ${expected.remaining}박스)`, false);
+          render();
+          return;
+        }
+        const existingOver = anomalyItems.find(it => it.barcode === code && it.reason === "초과 피킹분");
+        if (existingOver) {
+          existingOver.count += 1;
+        } else {
+          anomalyItems.unshift({
+            barcode: code,
+            name: expected.name,
+            count: 1,
+            reason: "초과 피킹분"
+          });
+        }
+        saveAnomalies();
+        playBeep("warn");
+        vibrate([120, 60, 120]);
+        showFeedback(`🚨 초과 피킹: ${expected.name}`, true);
+        render();
+        return;
+      }
+
+      const existingUnlisted = anomalyItems.find(it => it.barcode === code && it.reason === "출고분에 없는 품목");
+      if (existingUnlisted) {
+        existingUnlisted.count += 1;
+      } else {
+        anomalyItems.unshift({
+          barcode: code,
+          name: code,
+          count: 1,
+          reason: "출고분에 없는 품목"
+        });
+      }
+      saveAnomalies();
+      playBeep("warn");
+      vibrate([120, 60, 120]);
+      showFeedback(`🚨 출고분에 없는 품목: ${code}`, true);
+      render();
+    }
+
+    function parseUploadText(text) {
+      const lines = String(text || "").split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsed = [];
+      for (let i = 0; i < lines.length; i++) {
+        const cols = lines[i].split(/[,\t]/).map(c => c.trim().replace(/^"|"$/g, ""));
+        if (cols.length < 3) continue;
+        const qty = parseInt(cols[2].replace(/[^\d]/g, ""), 10);
+        if (i === 0 && isNaN(qty)) continue;
+        if (!cols[0] || !cols[1] || isNaN(qty) || qty <= 0) continue;
+        const existing = parsed.find(p => p.barcode === cols[0]);
+        if (existing) {
+          existing.remaining += qty;
+          existing.total += qty;
+        } else {
+          parsed.push({ barcode: cols[0], name: cols[1], remaining: qty, total: qty });
+        }
+      }
+      return parsed;
+    }
+
+    // Live camera continuous scanning (HTTPS web)
+    async function stopCamera() {
+      const btn = document.getElementById("cameraToggleBtn");
+      const box = document.getElementById("cameraReader");
+      if (html5QrScanner && isCameraOn) {
+        try { await html5QrScanner.stop(); } catch {}
+      }
+      isCameraOn = false;
+      box.classList.add("hidden");
+      btn.classList.remove("is-active");
+      btn.textContent = "📷 카메라로 스캔";
+    }
+
+    document.getElementById("cameraToggleBtn").addEventListener("click", async () => {
+      if (isCameraOn) {
+        await stopCamera();
+        return;
+      }
+      if (typeof Html5Qrcode === "undefined") {
+        showFeedback("바코드 스캔 라이브러리를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.", true);
+        return;
+      }
+      const box = document.getElementById("cameraReader");
+      const btn = document.getElementById("cameraToggleBtn");
+      box.classList.remove("hidden");
+      try {
+        if (!html5QrScanner) html5QrScanner = new Html5Qrcode("cameraReader");
+        await html5QrScanner.start(
+          { facingMode: "environment" },
+          { fps: 10, qrbox: { width: 260, height: 140 } },
+          decodedText => {
+            const now = Date.now();
+            if (decodedText === lastScannedCode && now - lastScannedAt < 1500) return;
+            lastScannedCode = decodedText;
+            lastScannedAt = now;
+            processScan(decodedText);
+          }
+        );
+        isCameraOn = true;
+        btn.classList.add("is-active");
+        btn.textContent = "⏹ 카메라 끄기";
+      } catch (err) {
+        box.classList.add("hidden");
+        showFeedback("카메라를 켜지 못했어요. HTTPS 웹 주소(깃허브 페이지 등)에서 카메라 권한을 허용해 주세요.", true);
+      }
+    });
+
+    // Global keyboard listener for Bluetooth/USB HID barcode scanners
+    document.addEventListener("keydown", e => {
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag === "TEXTAREA" || activeTag === "INPUT") {
+        if (document.activeElement.id === "manualBarcodeInput" && e.key === "Enter") {
+          e.preventDefault();
+          const val = document.activeElement.value;
+          document.activeElement.value = "";
+          processScan(val);
+        }
+        return;
+      }
+
+      const now = Date.now();
+      if (now - lastKeyTime > 250) globalBuffer = "";
+      lastKeyTime = now;
+
+      if (e.key === "Enter") {
+        if (globalBuffer.trim()) {
+          e.preventDefault();
+          const code = globalBuffer;
+          globalBuffer = "";
+          processScan(code);
+        }
+      } else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        globalBuffer += e.key;
+      }
+    });
+
+    document.getElementById("manualScanBtn").addEventListener("click", () => {
+      const input = document.getElementById("manualBarcodeInput");
+      const val = input.value;
+      input.value = "";
+      processScan(val);
+    });
+
+    document.getElementById("toggleUploadBtn").addEventListener("click", () => {
+      document.getElementById("uploadPanel").classList.toggle("hidden");
+    });
+
+    document.getElementById("cancelUploadBtn").addEventListener("click", () => {
+      document.getElementById("uploadPanel").classList.add("hidden");
+    });
+
+    async function inflateRaw(bytes) {
+      if (typeof DecompressionStream === "undefined") {
+        throw new Error("이 기기에서는 엑셀(.xlsx) 압축 해제를 지원하지 않아 CSV로 저장해 올려주세요.");
+      }
+      const ds = new DecompressionStream("deflate-raw");
+      const writer = ds.writable.getWriter();
+      writer.write(bytes);
+      writer.close();
+      const resp = new Response(ds.readable);
+      const buf = await resp.arrayBuffer();
+      return new Uint8Array(buf);
+    }
+
+    async function extractZipEntries(arrayBuffer) {
+      const view = new DataView(arrayBuffer);
+      const u8 = new Uint8Array(arrayBuffer);
+      const dec = new TextDecoder("utf-8");
+      let eocdOffset = -1;
+      for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65558); i--) {
+        if (view.getUint32(i, true) === 0x06054b50) {
+          eocdOffset = i;
+          break;
+        }
+      }
+      if (eocdOffset < 0) throw new Error("올바른 xlsx 파일이 아니에요.");
+
+      const cdOffset = view.getUint32(eocdOffset + 16, true);
+      const cdCount = view.getUint16(eocdOffset + 10, true);
+      const files = new Map();
+      let ptr = cdOffset;
+
+      for (let i = 0; i < cdCount; i++) {
+        if (view.getUint32(ptr, true) !== 0x02014b50) break;
+        const method = view.getUint16(ptr + 10, true);
+        const compSize = view.getUint32(ptr + 20, true);
+        const nameLen = view.getUint16(ptr + 28, true);
+        const extraLen = view.getUint16(ptr + 30, true);
+        const commentLen = view.getUint16(ptr + 32, true);
+        const localHeaderOffset = view.getUint32(ptr + 42, true);
+        const name = dec.decode(u8.subarray(ptr + 46, ptr + 46 + nameLen));
+        ptr += 46 + nameLen + extraLen + commentLen;
+
+        if (name === "xl/sharedStrings.xml" || /^xl\/worksheets\/sheet1\.xml$/i.test(name)) {
+          const lNameLen = view.getUint16(localHeaderOffset + 26, true);
+          const lExtraLen = view.getUint16(localHeaderOffset + 28, true);
+          const dataStart = localHeaderOffset + 30 + lNameLen + lExtraLen;
+          const compressed = u8.subarray(dataStart, dataStart + compSize);
+          const raw = method === 0 ? compressed : await inflateRaw(compressed);
+          files.set(name, dec.decode(raw));
+        }
+      }
+      return files;
+    }
+
+    function colLettersToIndex(ref) {
+      const letters = String(ref || "").replace(/\d+/g, "");
+      let idx = 0;
+      for (let i = 0; i < letters.length; i++) {
+        idx = idx * 26 + (letters.charCodeAt(i) - 64);
+      }
+      return Math.max(0, idx - 1);
+    }
+
+    async function parseXlsxToText(arrayBuffer) {
+      const files = await extractZipEntries(arrayBuffer);
+      const sheetXml = files.get("xl/worksheets/sheet1.xml");
+      if (!sheetXml) throw new Error("엑셀 첫 번째 시트를 찾지 못했어요.");
+
+      const parser = new DOMParser();
+      const sharedStrings = [];
+      const ssXml = files.get("xl/sharedStrings.xml");
+      if (ssXml) {
+        const ssDoc = parser.parseFromString(ssXml, "application/xml");
+        ssDoc.querySelectorAll("si").forEach(si => {
+          const text = Array.from(si.querySelectorAll("t")).map(t => t.textContent || "").join("");
+          sharedStrings.push(text);
+        });
+      }
+
+      const sheetDoc = parser.parseFromString(sheetXml, "application/xml");
+      const lines = [];
+      sheetDoc.querySelectorAll("sheetData > row").forEach(rowEl => {
+        const cols = [];
+        rowEl.querySelectorAll("c").forEach(cell => {
+          const colIdx = colLettersToIndex(cell.getAttribute("r"));
+          const type = cell.getAttribute("t");
+          let val = "";
+          if (type === "s") {
+            const idx = parseInt(cell.querySelector("v")?.textContent || "", 10);
+            val = Number.isFinite(idx) ? (sharedStrings[idx] || "") : "";
+          } else if (type === "inlineStr") {
+            val = Array.from(cell.querySelectorAll("is t")).map(t => t.textContent || "").join("");
+          } else {
+            val = cell.querySelector("v")?.textContent || "";
+          }
+          cols[colIdx] = String(val).trim();
+        });
+        if (cols.some(Boolean)) {
+          lines.push([cols[0] || "", cols[1] || "", cols[2] || ""].join(", "));
+        }
+      });
+      return lines.join("\n");
+    }
+
+    document.getElementById("csvFileInput").addEventListener("change", async e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (/\.xlsx$/i.test(file.name)) {
+        try {
+          const buf = await file.arrayBuffer();
+          const text = await parseXlsxToText(buf);
+          document.getElementById("pasteArea").value = text;
+          showFeedback(`📄 ${file.name} 파일을 읽었어요. '목록 적용하기'를 눌러 주세요.`, false);
+        } catch (err) {
+          showFeedback(err?.message || "xlsx 파일을 읽지 못했어요.", true);
+        }
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = ev => {
+        document.getElementById("pasteArea").value = ev.target?.result || "";
+      };
+      reader.readAsText(file, "UTF-8");
+    });
+
+    document.getElementById("applyUploadBtn").addEventListener("click", () => {
+      const text = document.getElementById("pasteArea").value;
+      const parsed = parseUploadText(text);
+      if (parsed.length === 0) {
+        showFeedback("불러올 수 있는 '바코드번호, 상품명, 예정박스수' 형식이 없어요.", true);
+        return;
+      }
+      expectedItems = parsed;
+      anomalyItems = [];
+      saveExpected();
+      saveAnomalies();
+      document.getElementById("uploadPanel").classList.add("hidden");
+      showFeedback(`📋 ${parsed.length}개 품목 목록을 불러왔어요.`, false);
+      render();
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      document.getElementById("resetConfirmModal").classList.remove("hidden");
+    });
+
+    document.getElementById("cancelResetBtn").addEventListener("click", () => {
+      document.getElementById("resetConfirmModal").classList.add("hidden");
+    });
+
+    document.getElementById("confirmResetBtn").addEventListener("click", () => {
+      expectedItems = [];
+      anomalyItems = [];
+      saveExpected();
+      saveAnomalies();
+      document.getElementById("pasteArea").value = "";
+      document.getElementById("csvFileInput").value = "";
+      document.getElementById("feedbackBanner").className = "feedback-banner";
+      document.getElementById("resetConfirmModal").classList.add("hidden");
+      render();
+    });
+
+    loadState();
+    render();
+  </script>
+</body>
+</html>
